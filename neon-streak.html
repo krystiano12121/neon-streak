@@ -1,0 +1,433 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Neon Streak - Deluxe Edition</title>
+  <style>
+    :root{
+      --bg:#070914; --neon-cyan:#27f0ff; --neon-pink:#ff2aa1; --neon-lime:#9dff3a; --neon-gold:#ffcc00; --neon-purple:#bf00ff; --text:#d7e7ff; --scan:rgba(255,255,255,0.05);
+    }
+    *{box-sizing:border-box; user-select: none; -webkit-tap-highlight-color: transparent; touch-action: none;}
+    html,body{ margin:0; height:100%; background:var(--bg); color:var(--text); font-family:"Trebuchet MS", sans-serif; overflow:hidden; }
+    
+    .wrap{ display:flex; flex-direction:column; align-items:center; justify-content:center; height:100%; padding:10px; gap:10px; }
+
+    /* HUD */
+    .hud{
+      width:min(96vw, 960px); background:linear-gradient(180deg, rgba(20,25,60,0.9), rgba(10,13,33,0.92));
+      border:1px solid rgba(80,120,255,0.35); border-radius:10px; padding:10px 12px;
+      display:grid; grid-template-columns:1fr 1fr 1fr 1fr 1.2fr; gap:8px; backdrop-filter:blur(2px);
+    }
+    .panel{ background:rgba(8,12,30,0.85); border:1px solid rgba(120,160,255,0.22); border-radius:8px; padding:6px 10px; text-align:center; min-height:55px; transition: 0.3s;}
+    .label{ font-size:10px; letter-spacing:1px; opacity:.85; text-transform:uppercase; margin-bottom:3px; }
+    .value{ font-size:18px; font-weight:700; text-shadow:0 0 8px rgba(39,240,255,.45); color:#e9f4ff; }
+    
+    .meter{ height:10px; width:100%; border-radius:10px; overflow:hidden; background:rgba(255,255,255,.1); margin-top:4px; }
+    .meter > i{ display:block; height:100%; width:0%; transition:width 0.1s linear; }
+
+    /* Estilo da Barra de Power-up no HUD */
+    #pw-panel.active { border-color: var(--neon-gold); box-shadow: 0 0 10px rgba(255, 204, 0, 0.2); }
+    #pw-timer-bar { background: var(--neon-gold); box-shadow: 0 0 10px var(--neon-gold); }
+
+    .gamebox{ position:relative; width:min(96vw, 960px); aspect-ratio:16/9; border-radius:12px; overflow:hidden; border:2px solid rgba(70,120,255,0.45); background:#050813; }
+    canvas{ width:100%; height:100%; display:block; image-rendering:pixelated; }
+    
+    /* Alertas de Tela */
+    #screen-alert {
+      position: absolute; top: 40%; left: 50%; transform: translate(-50%, -50%);
+      text-align: center; pointer-events: none; z-index: 5000;
+      font-weight: bold; text-transform: uppercase; letter-spacing: 2px;
+      opacity: 0; transition: opacity 0.3s, transform 0.3s;
+    }
+    #screen-alert.show { opacity: 1; transform: translate(-50%, -60%); }
+
+    /* BOTOES MOBILE */
+    .mobile-zone { position: absolute; bottom: 20px; z-index: 9999; display: none; gap: 15px; padding: 10px; }
+    #mobile-left-zone { left: 20px; } 
+    #mobile-right-zone { right: 20px; } 
+    .d-btn {
+      width: 75px; height: 75px; background: rgba(39, 240, 255, 0.15);
+      border: 3px solid var(--neon-cyan); border-radius: 15px; display: flex;
+      align-items: center; justify-content: center; color: white; font-size: 32px;
+      touch-action: none;
+    }
+    .d-btn:active { background: var(--neon-cyan); color: #000; }
+
+    .overlay{ position:absolute; inset:0; display:flex; align-items:center; justify-content:center; z-index:10000; background:rgba(5,7,20,0.96); padding:20px; }
+    .hidden { display:none !important; }
+    .card{ width:min(95%, 420px); padding:25px; border-radius:15px; background:#0f1430; border:1px solid var(--neon-cyan); text-align:center; }
+    .btn { background:transparent; border:1px solid var(--neon-cyan); color:var(--neon-cyan); padding:12px; width:100%; margin:6px 0; border-radius:6px; cursor:pointer; font-weight:bold; text-transform:uppercase;}
+    .btn:hover { background:var(--neon-cyan); color:black; }
+    input { background:transparent; border:none; border-bottom:2px solid var(--neon-pink); color:white; font-size:20px; text-align:center; width:100%; margin-bottom:15px; outline:none; }
+  </style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="hud">
+    <div class="panel">
+      <div class="label">Score</div>
+      <div class="value" id="scoreVal">0</div>
+    </div>
+    <div class="panel">
+      <div class="label">Nível</div>
+      <div class="value" id="diffLvl" style="color:var(--neon-pink)">1</div>
+    </div>
+    <div class="panel">
+      <div class="label" style="color:var(--neon-gold)">Prox. Nível</div>
+      <div class="value" id="nextLvVal" style="color:var(--neon-gold)">-</div>
+    </div>
+    <div class="panel">
+      <div class="label">Best</div>
+      <div class="value" id="bestVal">0</div>
+    </div>
+    <!-- PAINEL DE POWER-UP QUE SOME/APARECE -->
+    <div class="panel hidden" id="pw-panel">
+      <div class="label" id="pw-label">ATIVO</div>
+      <div class="meter"><i id="pw-timer-bar"></i></div>
+    </div>
+  </div>
+
+  <div class="gamebox">
+    <canvas id="game" width="960" height="540"></canvas>
+    
+    <!-- Alerta Central -->
+    <div id="screen-alert">
+        <div id="alert-title" style="font-size: 30px; text-shadow: 0 0 15px currentColor;"></div>
+    </div>
+
+    <!-- CONTROLES MOBILE -->
+    <div id="mobile-left-zone" class="mobile-zone">
+      <div class="d-btn" id="btn-left">←</div>
+      <div class="d-btn" id="btn-right">→</div>
+    </div>
+    <div id="mobile-right-zone" class="mobile-zone">
+      <div class="d-btn" id="btn-up">↑</div>
+      <div class="d-btn" id="btn-down">↓</div>
+    </div>
+
+    <!-- TELAS -->
+    <div class="overlay" id="ov-device">
+      <div class="card">
+        <h2 style="color:var(--neon-cyan)">SELECIONE O DISPOSITIVO</h2>
+        <button class="btn" onclick="setDevice('pc')">Computador (Teclado)</button>
+        <button class="btn" onclick="setDevice('mobile')">Celular (Touch)</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="ov-menu">
+      <div class="card">
+        <h1 style="color:var(--neon-cyan)">NEON STREAK</h1>
+        <input type="text" id="nickInput" placeholder="NICKNAME" maxlength="10">
+        <button class="btn" onclick="startGame()">INICIAR ARCADE</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="ov-over">
+      <div class="card">
+        <h1 style="color:var(--neon-pink)">GAME OVER</h1>
+        <p id="finalScore"></p>
+        <button class="btn" onclick="location.reload()">VOLTAR AO MENU</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const canvas = document.getElementById('game');
+const ctx = canvas.getContext('2d');
+const W = 960, H = 540;
+
+const state = {
+  running: false,
+  device: 'pc',
+  score: 0,
+  best: localStorage.getItem('neonStreakBest') || 0,
+  combo: 1, comboFill: 0,
+  diffLevel: 1, nextMilestone: 0,
+  shield: 0, slowmo: 0, magnet: 0,
+  currentPowerupTime: 0, maxPowerupTime: 1, // Para a barra
+  stars: [], hazards: [],
+  moveUp: false, moveDown: false, moveLeft: false, moveRight: false,
+  player: { x: W/2, y: H/2, r: 14, trail: [] },
+  targetPoints: { x: 0, y: 0, r: 11 },
+  powerUp: { x: -200, y: -200, r: 14, type: 'none', active: false }
+};
+
+let lastTime = 0, hTimer = 0, pTimer = 0;
+
+for(let i=0; i<80; i++) state.stars.push({x: Math.random()*W, y: Math.random()*H, z: Math.random()*0.8+0.2});
+
+// --- NOTIFICAÇÕES ---
+function showAlert(text, color) {
+    const box = document.getElementById('screen-alert');
+    const title = document.getElementById('alert-title');
+    title.innerText = text;
+    title.style.color = color;
+    box.classList.add('show');
+    setTimeout(() => box.classList.remove('show'), 2000);
+}
+
+// --- CONTROLES ---
+function setupMobile() {
+  const mapping = { 'btn-up':'moveUp', 'btn-down':'moveDown', 'btn-left':'moveLeft', 'btn-right':'moveRight' };
+  Object.keys(mapping).forEach(id => {
+    const btn = document.getElementById(id);
+    const act = mapping[id];
+    btn.addEventListener('pointerdown', (e) => { e.preventDefault(); state[act] = true; });
+    btn.addEventListener('pointerup', (e) => { e.preventDefault(); state[act] = false; });
+    btn.addEventListener('pointerleave', (e) => { state[act] = false; });
+  });
+}
+
+window.addEventListener('keydown', (e) => {
+    if(state.device !== 'pc') return;
+    const k = e.key.toLowerCase();
+    if(k === 'w' || k === 'arrowup') state.moveUp = true;
+    if(k === 's' || k === 'arrowdown') state.moveDown = true;
+    if(k === 'a' || k === 'arrowleft') state.moveLeft = true;
+    if(k === 'd' || k === 'arrowright') state.moveRight = true;
+});
+window.addEventListener('keyup', (e) => {
+    const k = e.key.toLowerCase();
+    if(k === 'w' || k === 'arrowup') state.moveUp = false;
+    if(k === 's' || k === 'arrowdown') state.moveDown = false;
+    if(k === 'a' || k === 'arrowleft') state.moveLeft = false;
+    if(k === 'd' || k === 'arrowright') state.moveRight = false;
+});
+
+function setDevice(d) {
+  state.device = d;
+  document.getElementById('ov-device').classList.add('hidden');
+  document.getElementById('ov-menu').classList.remove('hidden');
+  if(d === 'mobile') {
+    document.getElementById('mobile-left-zone').style.display = 'flex';
+    document.getElementById('mobile-right-zone').style.display = 'flex';
+    setupMobile();
+  }
+}
+
+function startGame() {
+  if(!document.getElementById('nickInput').value) return alert("Digite seu nick!");
+  state.score = 0; state.diffLevel = 1; state.combo = 1; state.comboFill = 0;
+  state.shield = 0; state.slowmo = 0; state.magnet = 0;
+  state.hazards = []; state.player.x = W/2; state.player.y = H/2;
+  state.player.trail = [];
+  state.powerUp.active = false;
+  setNextMilestone();
+  spawnTargetPoints();
+  state.running = true;
+  document.getElementById('ov-menu').classList.add('hidden');
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+}
+
+function setNextMilestone() {
+  state.nextMilestone = state.score + (Math.floor(Math.random() * 9000) + 1000);
+}
+
+function spawnTargetPoints() {
+  state.targetPoints.x = 80 + Math.random() * (W - 160);
+  state.targetPoints.y = 80 + Math.random() * (H - 160);
+}
+
+function spawnPowerUp() {
+  const types = ['shield', 'slowmo', 'magnet'];
+  state.powerUp.type = types[Math.floor(Math.random() * types.length)];
+  state.powerUp.x = 80 + Math.random() * (W - 160);
+  state.powerUp.y = 80 + Math.random() * (H - 160);
+  state.powerUp.active = true;
+  pTimer = 0;
+}
+
+function spawnHazard() {
+  const side = Math.floor(Math.random()*4);
+  let x, y, vx, vy;
+  let spd = (170 + (state.diffLevel * 25)) * (state.slowmo > 0 ? 0.4 : 1);
+  if(side===0){x=Math.random()*W;y=-30;vx=0;vy=spd;}
+  else if(side===1){x=W+30;y=Math.random()*H;vx=-spd;vy=0;}
+  else if(side===2){x=Math.random()*W;y=H+30;vx=0;vy=-spd;}
+  else {x=-30;y=Math.random()*H;vx=spd;vy=0;}
+  state.hazards.push({x,y,vx,vy,r:12, spin:0});
+}
+
+function update(t) {
+  if(!state.running) return;
+  const dt = Math.min(0.1, (t - lastTime) / 1000);
+  lastTime = t;
+
+  state.score += dt * 10 * state.combo;
+
+  // Level Up
+  if(state.score >= state.nextMilestone) {
+    state.diffLevel++;
+    setNextMilestone();
+    showAlert("O JOGO FICOU MAIS DIFÍCIL!", "var(--neon-pink)");
+  }
+
+  // Timers Powerups
+  if(state.slowmo > 0) state.slowmo -= dt;
+  if(state.shield > 0) state.shield -= dt;
+  if(state.magnet > 0) state.magnet -= dt;
+
+  // Movimento
+  let dx = 0, dy = 0;
+  if(state.moveUp) dy -= 1;
+  if(state.moveDown) dy += 1;
+  if(state.moveLeft) dx -= 1;
+  if(state.moveRight) dx += 1;
+
+  if(dx !== 0 || dy !== 0) {
+    const mag = Math.hypot(dx, dy);
+    const speed = state.slowmo > 0 ? 460 : 360;
+    state.player.x += (dx/mag) * speed * dt;
+    state.player.y += (dy/mag) * speed * dt;
+  }
+  state.player.x = Math.max(15, Math.min(W-15, state.player.x));
+  state.player.y = Math.max(15, Math.min(H-15, state.player.y));
+
+  state.player.trail.push({x: state.player.x, y: state.player.y});
+  if(state.player.trail.length > 15) state.player.trail.shift();
+
+  // Magnetismo
+  if(state.magnet > 0) {
+    const d = Math.hypot(state.player.x - state.targetPoints.x, state.player.y - state.targetPoints.y);
+    if(d < 250) {
+      state.targetPoints.x += (state.player.x - state.targetPoints.x) * 0.1;
+      state.targetPoints.y += (state.player.y - state.targetPoints.y) * 0.1;
+    }
+  }
+
+  // Colisão Pontos
+  if(Math.hypot(state.player.x - state.targetPoints.x, state.player.y - state.targetPoints.y) < 25) {
+    state.score += 100 * state.combo;
+    state.combo = Math.min(8, state.combo + 0.5);
+    state.comboFill = 1;
+    spawnTargetPoints();
+  }
+
+  // Colisão Power-up
+  if(state.powerUp.active && Math.hypot(state.player.x - state.powerUp.x, state.player.y - state.powerUp.y) < 30) {
+    if(state.powerUp.type === 'shield') { 
+        state.shield = 10; state.maxPowerupTime = 10; 
+        showAlert("ESCUDO COLETADO!", "var(--neon-cyan)");
+    } else if(state.powerUp.type === 'slowmo') { 
+        state.slowmo = 6; state.maxPowerupTime = 6;
+        showAlert("CÂMERA LENTA!", "var(--neon-gold)");
+    } else if(state.powerUp.type === 'magnet') { 
+        state.magnet = 8; state.maxPowerupTime = 8;
+        showAlert("IMÃ COLETADO!", "var(--neon-purple)");
+    }
+    state.powerUp.active = false;
+  }
+
+  state.comboFill = Math.max(0, state.comboFill - dt * 0.3);
+  if(state.comboFill <= 0) state.combo = Math.max(1, state.combo - dt * 1.5);
+
+  hTimer += dt;
+  const sRate = Math.max(0.12, 0.65 - (state.diffLevel * 0.05));
+  if(hTimer > sRate) { spawnHazard(); hTimer = 0; }
+
+  pTimer += dt;
+  if(pTimer > 12 && !state.powerUp.active) spawnPowerUp();
+
+  for(let i=state.hazards.length-1; i>=0; i--) {
+    const h = state.hazards[i];
+    h.x += h.vx * dt; h.y += h.vy * dt; h.spin += dt * 5;
+    if(Math.hypot(state.player.x - h.x, state.player.y - h.y) < 24) {
+      if(state.shield > 0) { state.shield = 0; state.hazards.splice(i,1); }
+      else gameOver();
+    }
+    if(h.x < -100 || h.x > W+100 || h.y < -100 || h.y > H+100) state.hazards.splice(i, 1);
+  }
+}
+
+function draw() {
+  ctx.fillStyle = '#050813'; ctx.fillRect(0,0,W,H);
+  ctx.strokeStyle = '#1f3f88'; ctx.globalAlpha = 0.12;
+  for(let i=0; i<W; i+=32) { ctx.beginPath(); ctx.moveTo(i,0); ctx.lineTo(i,H); ctx.stroke(); }
+  for(let i=0; i<H; i+=32) { ctx.beginPath(); ctx.moveTo(0,i); ctx.lineTo(W,i); ctx.stroke(); }
+  ctx.globalAlpha = 1;
+
+  state.stars.forEach(s => {
+    ctx.fillStyle = '#fff'; ctx.globalAlpha = s.z/2; ctx.fillRect(s.x, s.y, 2, 2);
+    if(state.running) s.y += s.z * (state.slowmo > 0 ? 0.6 : 2.5);
+    if(s.y > H) s.y = 0;
+  });
+
+  state.player.trail.forEach((t, i) => {
+    ctx.globalAlpha = i / 20; ctx.fillStyle = state.shield > 0 ? '#27f0ff' : '#ff2aa1';
+    ctx.beginPath(); ctx.arc(t.x, t.y, state.player.r * (i/15), 0, Math.PI*2); ctx.fill();
+  });
+  ctx.globalAlpha = 1;
+
+  // Alvos
+  ctx.shadowBlur = 15; ctx.shadowColor = '#9dff3a';
+  ctx.fillStyle = '#9dff3a';
+  ctx.beginPath(); ctx.arc(state.targetPoints.x, state.targetPoints.y, state.targetPoints.r, 0, Math.PI*2); ctx.fill();
+
+  if(state.powerUp.active) {
+    const clrs = { shield: '#27f0ff', slowmo: '#ffcc00', magnet: '#bf00ff' };
+    ctx.shadowColor = clrs[state.powerUp.type];
+    ctx.fillStyle = clrs[state.powerUp.type];
+    ctx.beginPath(); ctx.arc(state.powerUp.x, state.powerUp.y, state.powerUp.r, 0, Math.PI*2); ctx.fill();
+  }
+
+  ctx.shadowColor = '#fff'; ctx.fillStyle = '#fff'; ctx.shadowBlur = 10;
+  ctx.beginPath(); ctx.arc(state.player.x, state.player.y, state.player.r, 0, Math.PI*2); ctx.fill();
+  if(state.shield > 0) {
+    ctx.strokeStyle = '#27f0ff'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(state.player.x, state.player.y, 19, 0, Math.PI*2); ctx.stroke();
+  }
+
+  ctx.shadowBlur = 10; ctx.shadowColor = '#ff2aa1'; ctx.strokeStyle = '#ff2aa1'; ctx.lineWidth = 3;
+  state.hazards.forEach(h => {
+    ctx.save(); ctx.translate(h.x, h.y); ctx.rotate(h.spin);
+    ctx.strokeRect(-10, -10, 20, 20); ctx.restore();
+  });
+  ctx.shadowBlur = 0;
+}
+
+function updateHUD() {
+  document.getElementById('scoreVal').innerText = Math.floor(state.score);
+  document.getElementById('nextLvVal').innerText = Math.max(0, Math.floor(state.nextMilestone - state.score));
+  document.getElementById('diffLvl').innerText = state.diffLevel;
+  document.getElementById('bestVal').innerText = Math.floor(state.best);
+
+  // Painel de Power-up Inteligente
+  const pwPanel = document.getElementById('pw-panel');
+  const pwLabel = document.getElementById('pw-label');
+  const pwBar = document.getElementById('pw-timer-bar');
+
+  const activeTime = Math.max(state.shield, state.slowmo, state.magnet);
+  
+  if(activeTime > 0) {
+      pwPanel.classList.remove('hidden');
+      if(state.shield > 0) { pwLabel.innerText = "ESCUDO"; pwBar.style.backgroundColor = "var(--neon-cyan)"; }
+      else if(state.slowmo > 0) { pwLabel.innerText = "SLOWMO"; pwBar.style.backgroundColor = "var(--neon-gold)"; }
+      else if(state.magnet > 0) { pwLabel.innerText = "IMÃ"; pwBar.style.backgroundColor = "var(--neon-purple)"; }
+      
+      const pct = (activeTime / state.maxPowerupTime) * 100;
+      pwBar.style.width = pct + "%";
+  } else {
+      pwPanel.classList.add('hidden');
+  }
+}
+
+function gameOver() {
+  state.running = false;
+  if(state.score > state.best) localStorage.setItem('neonStreakBest', Math.floor(state.score));
+  document.getElementById('ov-over').classList.remove('hidden');
+  document.getElementById('finalScore').innerText = "SCORE: " + Math.floor(state.score);
+}
+
+function loop(t) {
+  update(t);
+  draw();
+  updateHUD();
+  requestAnimationFrame(loop);
+}
+</script>
+</body>
+</html>
